@@ -165,6 +165,8 @@ class BachetGame:
         self.confetti: List[List[float]] = []
         self.toast: str = ""
         self.toast_until: float = 0.0
+        self.victory: bool = False
+        self._victory_shown: bool = False
 
         # ------------------- HUD bar ----------------------------------
         hud = tk.Frame(root, bg=PANEL, height=44)
@@ -183,9 +185,9 @@ class BachetGame:
         self.canvas.pack(pady=(6, 0))
 
         # Mouse bindings live on the canvas; we hit-test tokens ourselves.
-        self.canvas.tag_bind("token", "<ButtonPress-1>", self._on_press)
-        self.canvas.tag_bind("token", "<B1-Motion>", self._on_motion)
-        self.canvas.tag_bind("token", "<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<ButtonPress-1>", self._on_press)
+        self.canvas.bind("<B1-Motion>", self._on_motion)
+        self.canvas.bind("<ButtonRelease-1>", self._on_release)
 
         # ------------------- button bar -------------------------------
         bar = tk.Frame(root, bg=BG)
@@ -464,6 +466,8 @@ class BachetGame:
 
     def draw(self) -> None:
         """Redraw the entire canvas scene for one animation frame."""
+        if getattr(self, "victory", False):
+            return
         c = self.canvas
         c.delete("all")
 
@@ -857,15 +861,21 @@ class BachetGame:
 
     def _show_victory(self) -> None:
         """Full-screen victory panel with total score and Play Again."""
+        if getattr(self, "_victory_shown", False):
+            return
+        self._victory_shown = True
+        self.victory = True
+        if getattr(self, "_play_again_btn", None):
+            self._play_again_btn.destroy()
         self.canvas.delete("all")
         c = self.canvas
         c.create_rectangle(250, 120, 850, 480, fill=PANEL, outline=GOLD,
                            width=4)
-        c.create_text(CX, 190, text="🏆 All 10 Levels Balanced!",
+        c.create_text(CX, 190, text="\U0001F3C6 All 10 Levels Balanced!",
                       fill=GOLD, font=_font(26, "bold"))
         c.create_text(CX, 250, text=f"Total Score: {self.score} / 1000",
                       fill=TEXT, font=_font(18, "bold"))
-        detail = " · ".join(f"L{i + 1}:{s}" for i, s in
+        detail = " \u00b7 ".join(f"L{i + 1}:{s}" for i, s in
                             enumerate(self.level_scores))
         c.create_text(CX, 295, text=detail, fill=MUTED, font=_font(10))
         c.create_text(CX, 340,
@@ -881,8 +891,13 @@ class BachetGame:
     def _restart(self) -> None:
         """Reset all state and start again from level 1."""
         if getattr(self, "_play_again_btn", None):
-            self._play_again_btn.destroy()
+            try:
+                self._play_again_btn.destroy()
+            except tk.TclError:
+                pass
             self._play_again_btn = None
+        self.victory = False
+        self._victory_shown = False
         self.score = 0
         self.level_scores = []
         self.load_level(0)
